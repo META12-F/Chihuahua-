@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chihuahua: Crónicas del Estado Grande | Atlas Histórico Interactivo</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- D3.js & TopoJSON para cartografía vectorial interactiva -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+
+  <!-- Google Fonts: Tipografía editorial histórica + lectura moderna -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            chih: {
+              crema: '#F8F4EC',
+              pergamino: '#EFE7D6',
+              cantera: '#D9C7AE',
+              terracota: '#B84A27',
+              terracotaDark: '#8C3316',
+              ocre: '#D49A35',
+              dorado: '#E8B858',
+              pino: '#1B3B2B',
+              pinoLight: '#28543E',
+              carbon: '#191715',
+              sotol: '#4A5D3F'
+            }
+          },
+          fontFamily: {
+            display: ['Cinzel', 'serif'],
+            editorial: ['Playfair Display', 'serif'],
+            sans: ['Plus Jakarta Sans', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Textura sutil de papel pergamino y patrones inspirados en grecas rarámuris */
+    body {
+      background-color: #F8F4EC;
+      color: #191715;
+      background-image: 
+        radial-gradient(rgba(184, 74, 39, 0.04) 1px, transparent 0),
+        radial-gradient(rgba(27, 59, 43, 0.03) 1px, #F8F4EC 0);
+      background-size: 28px 28px;
+      background-position: 0 0, 14px 14px;
+    }
+
+    /* Greca geométrica estilo textil tarahumara / Paquimé */
+    .raramuri-border {
+      height: 10px;
+      width: 100%;
+      background-image: url("data:image/svg+xml,%3Csvg width='40' height='10' viewBox='0 0 40 10' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 5 L5 0 L10 5 L15 0 L20 5 L25 0 L30 5 L35 0 L40 5 L40 10 L35 5 L30 10 L25 5 L20 10 L15 5 L10 10 L5 5 L0 10 Z' fill='%23B84A27' fill-opacity='0.85'/%3E%3C/svg%3E");
+      background-repeat: repeat-x;
+    }
+
+    .raramuri-border-gold {
+      height: 8px;
+      width: 100%;
+      background-image: url("data:image/svg+xml,%3Csvg width='32' height='8' viewBox='0 0 32 8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolygon points='0,8 4,0 8,8 12,0 16,8 20,0 24,8 28,0 32,8' fill='none' stroke='%23D49A35' stroke-width='1.5'/%3E%3C/svg%3E");
+      background-repeat: repeat-x;
+    }
+
+    /* Estilos del mapa interactivo */
+    .muni-path {
+      transition: fill 0.22s ease, stroke-width 0.22s ease, filter 0.22s ease;
+      cursor: pointer;
+    }
+
+    .muni-path:hover {
+      fill: #E8B858 !important;
+      stroke: #191715 !important;
+      stroke-width: 1.5px !important;
+      filter: drop-shadow(0 4px 8px rgba(25, 23, 21, 0.25));
+    }
+
+    .muni-selected {
+      fill: #B84A27 !important;
+      stroke: #191715 !important;
+      stroke-width: 2px !important;
+      filter: drop-shadow(0 6px 14px rgba(184, 74, 39, 0.45));
+    }
+
+    .muni-explored {
+      fill: #CFE0D5;
+    }
+
+    .muni-dimmed {
+      opacity: 0.28;
+    }
+
+    /* Etiquetas del mapa */
+    .muni-label {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 600;
+      fill: #191715;
+      pointer-events: none;
+      text-anchor: middle;
+      dominant-baseline: central;
+      paint-order: stroke;
+      stroke: rgba(248, 244, 236, 0.92);
+      stroke-width: 2.5px;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity 0.2s ease;
+    }
+
+    .muni-label-selected {
+      fill: #FFFFFF !important;
+      stroke: #8C3316 !important;
+      stroke-width: 3px !important;
+      font-weight: 700;
+    }
+
+    /* Scrollbar personalizado elegante */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #EFE7D6;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #B84A27;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8C3316;
+    }
+
+    /* Animación suave para tarjeta de crónica */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-chronicle {
+      animation: fadeSlideUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-chih-terracota selection:text-white">
+
+  <!-- Franja superior estilo textil rarámuri -->
+  <div class="raramuri-border"></div>
+
+  <!-- Encabezado Principal -->
+  <header class="bg-chih-pino text-chih-crema shadow-xl relative overflow-hidden">
+    <!-- Detalle decorativo de fondo -->
+    <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: radial-gradient(circle at 85% 20%, #E8B858 0%, transparent 45%), radial-gradient(circle at 15% 80%, #B84A27 0%, transparent 40%);"></div>
+    
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 relative z-10">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        
+        <!-- Emblema y Título -->
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-chih-terracota to-chih-ocre p-0.5 shadow-lg shrink-0">
+            <div class="w-full h-full bg-chih-pino rounded-[14px] flex items-center justify-center">
+              <!-- Silueta minimalista de Chihuahua + Estrella del Norte -->
+              <svg class="w-8 h-8 text-chih-dorado" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M14 10H36V18H44L52 28L47 42L38 54H24L18 44L12 34L14 10Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round" fill="rgba(232,184,88,0.12)"/>
+                <polygon points="31,22 33.2,28.5 40,28.5 34.5,32.5 36.6,39 31,35 25.4,39 27.5,32.5 22,28.5 28.8,28.5" fill="#B84A27" stroke="#E8B858" stroke-width="1.2"/>
+              </svg>
+            </div>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 text-xs sm:text-sm uppercase tracking-[0.2em] text-chih-dorado font-semibold">
+              <span>El Estado Grande</span>
+              <span>•</span>
+              <span>67 Municipios</span>
+            </div>
+            <h1 class="font-display text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white mt-0.5">
+              Chihuahua: Crónicas de Nuestra Tierra
+            </h1>
+          </div>
+        </div>
+
+        <!-- Barra de Progreso y Botón Aleatorio -->
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+          <!-- Contador de exploración -->
+          <div class="bg-chih-pinoLight/80 border border-chih-dorado/30 rounded-2xl px-4 py-2.5 flex items-center gap-3 backdrop-blur-sm">
+            <div>
+              <div class="text-[11px] uppercase tracking-wider text-chih-cantera font-medium">Exploración Histórica</div>
+              <div class="flex items-baseline gap-1.5">
+                <span id="explored-count" class="text-lg sm:text-xl font-bold text-chih-dorado">1</span>
+                <span class="text-xs text-chih-crema/80">de 67 municipios</span>
+              </div>
+            </div>
+            <div class="w-16 sm:w-20 h-2 bg-chih-carbon/50 rounded-full overflow-hidden">
+              <div id="explored-bar" class="h-full bg-gradient-to-r from-chih-terracota to-chih-dorado rounded-full transition-all duration-500" style="width: 1.5%;"></div>
+            </div>
+          </div>
+
+          <!-- Botón Descubrir al Azar -->
+          <button id="random-btn" class="cursor-pointer bg-gradient-to-r from-chih-terracota to-chih-terracotaDark hover:from-chih-ocre hover:to-chih-terracota text-white font-semibold px-4 py-3 rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 flex items-center gap-2 text-sm border border-chih-dorado/30 active:scale-95">
+            <svg class="w-4 h-4 text-chih-dorado" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12c0-1.232-.046-2.453-.138-3.662a4.006 4.006 0 00-3.7-3.7 48.678 48.678 0 00-7.324 0 4.006 4.006 0 00-3.7 3.7c-.017.22-.032.441-.046.662M19.5 12l3-3m-3 3l-3-3m-12 3c0 1.232.046 2.453.138 3.662a4.006 4.006 0 003.7 3.7 48.656 48.656 0 007.324 0 4.006 4.006 0 003.7-3.7c.017-.22.032-.441.046-.662M4.5 12l3 3m-3-3l-3 3" />
+            </svg>
+            <span>Descubrir al azar</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+    <div class="raramuri-border-gold"></div>
+  </header>
+
+  <!-- Barra de Búsqueda y Filtros -->
+  <section class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-2">
+    <div class="bg-white/85 backdrop-blur-md border border-chih-cantera rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+      
+      <!-- Buscador instantáneo -->
+      <div class="relative flex-1 min-w-[240px]">
+        <svg class="w-5 h-5 text-chih-terracota absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+        </svg>
+        <input 
+          id="search-input" 
+          type="text" 
+          placeholder="Buscar municipio o suceso (ej. Villa, Paquimé, Jesuitas, Naica, 1910)..." 
+          class="w-full pl-11 pr-9 py-2.5 bg-chih-crema/70 border border-chih-cantera rounded-xl text-sm text-chih-carbon placeholder:text-chih-carbon/50 focus:outline-none focus:ring-2 focus:ring-chih-terracota focus:bg-white transition"
+        />
+        <button id="clear-search" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-chih-carbon/50 hover:text-chih-terracota p-1" title="Limpiar búsqueda">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Filtros por Región y Época -->
+      <div class="flex flex-wrap sm:flex-nowrap gap-2.5">
+        <select id="region-filter" class="flex-1 sm:w-48 px-3.5 py-2.5 bg-chih-crema/70 border border-chih-cantera rounded-xl text-sm font-medium text-chih-carbon focus:outline-none focus:ring-2 focus:ring-chih-terracota cursor-pointer">
+          <option value="ALL">Todas las regiones (67)</option>
+          <option value="Sierra Tarahumara">Sierra Tarahumara</option>
+          <option value="Desierto y Frontera">Desierto y Frontera</option>
+          <option value="Noroeste y Paquimé">Noroeste y Paquimé</option>
+          <option value="Llanuras Centrales">Llanuras Centrales</option>
+          <option value="Región Centro-Sur">Región Centro-Sur</option>
+          <option value="Sur Minero y Parral">Sur Minero y Parral</option>
+        </select>
+
+        <select id="era-filter" class="flex-1 sm:w-52 px-3.5 py-2.5 bg-chih-crema/70 border border-chih-cantera rounded-xl text-sm font-medium text-chih-carbon focus:outline-none focus:ring-2 focus:ring-chih-terracota cursor-pointer">
+          <option value="ALL">Todas las épocas</option>
+          <option value="Prehispánico y Colonial">Prehispánico y Colonial</option>
+          <option value="Siglo XIX y Reforma">Siglo XIX y Reforma</option>
+          <option value="Revolución Mexicana">Revolución Mexicana</option>
+          <option value="Siglo XX y XXI">Siglo XX y XXI</option>
+        </select>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- Contenido Principal: Grid de 3 columnas en escritorio (Lista | Mapa | Crónica Histórica) -->
+  <main class="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    
+    <!-- COLUMNA IZQUIERDA: Directorio de los 67 Municipios -->
+    <aside class="lg:col-span-3 bg-white/90 border border-chih-cantera rounded-3xl shadow-md overflow-hidden flex flex-col max-h-[340px] lg:max-h-[730px]">
+      <div class="px-4 py-3.5 bg-chih-pergamino/80 border-b border-chih-cantera flex items-center justify-between">
+        <h2 class="font-display font-bold text-sm uppercase tracking-wider text-chih-pino flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-chih-terracota"></span>
+          Municipios
+        </h2>
+        <span id="filtered-badge" class="text-xs font-semibold bg-chih-pino text-chih-crema px-2.5 py-0.5 rounded-full">67</span>
+      </div>
+      <div id="municipality-list" class="overflow-y-auto divide-y divide-chih-pergamino flex-1 p-1.5 space-y-1">
+        <!-- Se llena dinámicamente con JS -->
+      </div>
+    </aside>
+
+    <!-- COLUMNA CENTRAL: Mapa Interactivo de Chihuahua -->
+    <section class="lg:col-span-5 bg-white/95 border border-chih-cantera rounded-3xl shadow-lg overflow-hidden flex flex-col relative">
+      <!-- Barra superior del mapa -->
+      <div class="px-4 py-3 bg-chih-pergamino/70 border-b border-chih-cantera flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-chih-terracota/15 text-chih-terracota">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498l4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 00-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0z" />
+            </svg>
+          </span>
+          <span class="text-xs sm:text-sm font-semibold text-chih-pino">Mapa Territorial Interactivo</span>
+        </div>
+
+        <!-- Toggle mostrar nombres -->
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none bg-white px-3 py-1.5 rounded-xl border border-chih-cantera text-xs font-semibold text-chih-carbon hover:border-chih-terracota transition">
+          <input id="toggle-labels" type="checkbox" checked class="accent-chih-terracota w-3.5 h-3.5 rounded cursor-pointer" />
+          <span>Nombres en mapa</span>
+        </label>
+      </div>
+
+      <!-- Contenedor del SVG del Mapa -->
+      <div id="map-wrapper" class="relative w-full h-[460px] sm:h-[560px] lg:h-[620px] bg-gradient-to-b from-[#F4EFE4] to-[#EAE0CC] overflow-hidden select-none">
+        
+        <!-- Rosa de los vientos decorativa -->
+        <div class="absolute top-3 left-3 pointer-events-none opacity-45 z-10">
+          <svg class="w-12 h-12 text-chih-pino" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="24" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3"/>
+            <polygon points="32,6 35,28 32,32 29,28" fill="#B84A27"/>
+            <polygon points="32,58 35,36 32,32 29,36" fill="currentColor"/>
+            <polygon points="6,32 28,29 32,32 28,35" fill="currentColor"/>
+            <polygon points="58,32 36,29 32,32 36,35" fill="currentColor"/>
+            <text x="32" y="4.5" text-anchor="middle" font-size="6" font-weight="bold" fill="#B84A27">N</text>
+          </svg>
+        </div>
+
+        <!-- Indicador de carga inicial -->
+        <div id="map-loader" class="absolute inset-0 flex flex-col items-center justify-center bg-chih-crema/90 z-20 transition-opacity duration-300">
+          <div class="w-10 h-10 border-4 border-chih-cantera border-t-chih-terracota rounded-full animate-spin mb-3"></div>
+          <p class="text-sm font-semibold text-chih-pino">Trazando los 67 municipios de Chihuahua...</p>
+        </div>
+
+        <!-- Tooltip flotante al hacer hover -->
+        <div id="map-tooltip" class="hidden fixed z-50 pointer-events-none bg-chih-carbon/95 text-chih-crema px-3.5 py-2 rounded-xl shadow-xl border border-chih-dorado/40 backdrop-blur-md">
+          <div id="tooltip-name" class="font-display font-bold text-sm text-chih-dorado"></div>
+          <div id="tooltip-region" class="text-[11px] text-chih-cantera"></div>
+          <div id="tooltip-year" class="text-[11px] text-white/90 mt-0.5 font-medium"></div>
+        </div>
+
+        <!-- Controles de Zoom y Centrado -->
+        <div class="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl border border-chih-cantera shadow-md">
+          <button id="zoom-in" class="w-9 h-9 rounded-xl bg-chih-crema hover:bg-chih-terracota hover:text-white text-chih-pino font-bold text-lg flex items-center justify-center transition cursor-pointer" title="Acercar">+</button>
+          <button id="zoom-out" class="w-9 h-9 rounded-xl bg-chih-crema hover:bg-chih-terracota hover:text-white text-chih-pino font-bold text-lg flex items-center justify-center transition cursor-pointer" title="Alejar">−</button>
+          <button id="zoom-reset" class="w-9 h-9 rounded-xl bg-chih-pino text-chih-dorado hover:bg-chih-pinoLight flex items-center justify-center transition cursor-pointer" title="Centrar todo Chihuahua">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Leyenda inferior izquierda -->
+        <div class="absolute bottom-3 left-3 z-10 bg-white/90 backdrop-blur-md px-3 py-2 rounded-2xl border border-chih-cantera shadow-sm text-[11px] space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-sm bg-chih-terracota inline-block border border-chih-carbon"></span>
+            <span class="font-semibold text-chih-carbon">Seleccionado</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-sm bg-[#CFE0D5] inline-block border border-chih-pino/40"></span>
+            <span class="text-chih-carbon/80">Explorado</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-sm bg-[#DFD2BC] inline-block border border-chih-pino/40"></span>
+            <span class="text-chih-carbon/80">Por descubrir</span>
+          </div>
+        </div>
+
+        <!-- SVG Principal -->
+        <svg id="chihuahua-svg" class="w-full h-full cursor-grab active:cursor-grabbing"></svg>
+      </div>
+    </section>
+
+    <!-- COLUMNA DERECHA: Tarjeta de Crónica Histórica -->
+    <article class="lg:col-span-4 bg-white border border-chih-cantera rounded-3xl shadow-xl overflow-hidden flex flex-col">
+      <!-- Encabezado visual de la crónica -->
+      <div class="bg-gradient-to-br from-chih-pino via-chih-pino to-chih-pinoLight text-chih-crema p-5 sm:p-6 relative overflow-hidden">
+        <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-chih-dorado/15 blur-xl pointer-events-none"></div>
+        
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span id="card-number" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-chih-terracota text-white shadow-sm">
+            Municipio #14 de 67
+          </span>
+          <span id="card-region" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-chih-dorado/20 text-chih-dorado border border-chih-dorado/30">
+            Llanuras Centrales
+          </span>
+        </div>
+
+        <h2 id="card-muni-name" class="font-display text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          Chihuahua
+        </h2>
+        <div class="mt-2 flex items-center gap-2 text-xs sm:text-sm text-chih-cantera font-medium">
+          <svg class="w-4 h-4 text-chih-dorado shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span id="card-era">Siglo XIX y Reforma • Año 1811</span>
+        </div>
+      </div>
+
+      <div class="raramuri-border"></div>
+
+      <!-- Cuerpo narrativo de la crónica -->
+      <div id="chronicle-body" class="p-5 sm:p-6 flex-1 flex flex-col justify-between space-y-5 animate-chronicle">
+        <div>
+          <div class="inline-block text-[11px] font-bold uppercase tracking-[0.18em] text-chih-terracota mb-1.5">
+            Acontecimiento Histórico Destacado
+          </div>
+          <h3 id="card-event-title" class="font-editorial text-xl sm:text-2xl font-bold text-chih-carbon leading-snug mb-4">
+            Fusilamiento de Miguel Hidalgo (1811)
+          </h3>
+
+          <div class="bg-chih-crema/90 border-l-4 border-chih-terracota rounded-r-2xl p-4 sm:p-5 shadow-inner">
+            <p id="card-event-desc" class="text-sm sm:text-[15px] leading-relaxed text-chih-carbon/90">
+              Tras ser capturados en Acatita de Baján, los principales caudillos de la Independencia fueron juzgados y ejecutados en la entonces Villa de San Felipe el Real.
+            </p>
+          </div>
+
+          <!-- Contexto adicional chihuahuense -->
+          <div class="mt-4 pt-4 border-t border-chih-pergamino flex items-start gap-3">
+            <div class="w-8 h-8 rounded-xl bg-chih-ocre/15 text-chih-terracota flex items-center justify-center shrink-0 mt-0.5">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+              </svg>
+            </div>
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-chih-pino">Identidad y Geografía</h4>
+              <p id="card-geo-note" class="text-xs sm:text-sm text-chih-carbon/75 mt-1 leading-relaxed">
+                Capital del estado más extenso de México, punto de encuentro entre el desierto, los llanos centrales y las estribaciones de la Sierra Madre Occidental.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Botones de navegación Anterior / Siguiente -->
+        <div class="pt-3 border-t border-chih-cantera/60 flex items-center justify-between gap-3">
+          <button id="prev-muni" class="flex-1 py-2.5 px-3.5 rounded-xl bg-chih-pergamino hover:bg-chih-cantera/60 text-chih-carbon font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition cursor-pointer active:scale-95">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+            </svg>
+            <span>Anterior</span>
+          </button>
+
+          <button id="next-muni" class="flex-1 py-2.5 px-3.5 rounded-xl bg-chih-pino hover:bg-chih-pinoLight text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition shadow-sm cursor-pointer active:scale-95">
+            <span>Siguiente</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </article>
+
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="mt-6 bg-chih-carbon text-chih-cantera text-xs py-4 px-4 sm:px-6 border-t border-chih-terracota/40">
+    <div class="max-w-[1440px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+      <p class="font-medium text-chih-crema">
+        <span class="text-chih-dorado font-display font-bold">CHIHUAHUA</span> — Memoria histórica de los 67 municipios del Estado Grande.
+      </p>
+      <p class="text-chih-cantera/75">
+        Haz clic en cualquier municipio del mapa o usa las flechas del teclado para recorrer su historia.
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * BASE DE DATOS COMPLETA DE LOS 67 MUNICIPIOS DE CHIHUAHUA
+     * Incluye: id (1-67), nombre oficial, clave INEGI (3 dígitos), región geográfica,
+     * época histórica, año/periodo, título del suceso, narración detallada,
+     * nota geográfica y coordenadas reales (lon, lat) para respaldo cartográfico.
+     */
+    const MUNICIPIOS_CHIHUAHUA = [
+      {
+        id: 1, cve: "001", nombre: "Ahumada", region: "Desierto y Frontera",
+        epoca: "Siglo XIX y Reforma", anio: "1880",
+        titulo: "Batalla de Tres Castillos (1880)",
+        descripcion: "El coronel Joaquín Terrazas derrotó a las fuerzas apaches encabezadas por el jefe Victorio en los cerros de Tres Castillos, poniendo fin a décadas de cruentas guerras apaches en el norte del estado.",
+        geo: "Enclavado en el desierto chihuahuense, célebre por sus médanos, asaderos tradicionales y su paso estratégico hacia Ciudad Juárez.",
+        lon: -106.51, lat: 30.62
+      },
+      {
+        id: 2, cve: "002", nombre: "Aldama", region: "Llanuras Centrales",
+        epoca: "Siglo XIX y Reforma", anio: "1883",
+        titulo: "Primera línea telefónica de larga distancia (1883)",
+        descripcion: "Se inauguró la comunicación telefónica que conectó a la capital de Chihuahua con Aldama, marcando el inicio de las telecomunicaciones modernas en la entidad.",
+        geo: "Oasis agrícola junto al río Chuvíscar, famoso por sus huertas nogaleras, membrillos y el bosque de álamos.",
+        lon: -105.91, lat: 28.84
+      },
+      {
+        id: 3, cve: "003", nombre: "Allende", region: "Sur Minero y Parral",
+        epoca: "Siglo XIX y Reforma", anio: "1860",
+        titulo: "Batalla de Talamantes (1860)",
+        descripcion: "Enfrentamiento decisivo de la Guerra de Reforma donde fuerzas liberales chihuahuenses combatieron y vencieron a tropas conservadoras ('los tulices') en la hacienda de Talamantes.",
+        geo: "Fértil valle nogalero del sur chihuahuense irrigado por el río Valle de Allende.",
+        lon: -105.39, lat: 26.93
+      },
+      {
+        id: 4, cve: "004", nombre: "Aquiles Serdán", region: "Llanuras Centrales",
+        epoca: "Prehispánico y Colonial", anio: "1707",
+        titulo: "Descubrimiento de las minas de Santa Eulalia (1707)",
+        descripcion: "El hallazgo de sus ricas vetas de plata detonó la colonización del centro del estado y dio origen directo a la fundación de la ciudad de Chihuahua.",
+        geo: "Sierra mineral colindante con la capital; sus tiros y haciendas de beneficio forjaron la riqueza novohispana del norte.",
+        lon: -105.89, lat: 28.59
+      },
+      {
+        id: 5, cve: "005", nombre: "Ascensión", region: "Desierto y Frontera",
+        epoca: "Siglo XIX y Reforma", anio: "1871–1893",
+        titulo: "Fundación como colonia agrícola fronteriza (1871-1893)",
+        descripcion: "Nació tras la repatriación de familias mexicanas procedentes de Nuevo México después de la guerra con Estados Unidos, consolidándose como municipio autónomo en 1893.",
+        geo: "Extensa planicie desértica fronteriza con Nuevo México, hogar de la Laguna de Guzmán.",
+        lon: -107.99, lat: 31.09
+      },
+      {
+        id: 6, cve: "006", nombre: "Bachíniva", region: "Noroeste y Paquimé",
+        epoca: "Prehispánico y Colonial", anio: "1660",
+        titulo: "Fundación de la misión de Santa María de Nativitas (1660)",
+        descripcion: "Establecida por misioneros jesuitas entre comunidades tarahumaras y conchas como punto clave de evangelización y agricultura en el noroeste.",
+        geo: "Valle templado de transición hacia la sierra, destacado por su producción manzanera y ganadera.",
+        lon: -107.25, lat: 28.76
+      },
+      {
+        id: 7, cve: "007", nombre: "Balleza", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1640",
+        titulo: "Establecimiento de la misión de San Pablo Tepehuanes (1640)",
+        descripcion: "Punto de avanzada jesuita en el sur de la Sierra Tarahumara; posteriormente fue renombrado en honor al sacerdote insurgente Mariano Balleza.",
+        geo: "Territorio boscoso de pinos y encinos donde convergen culturas rarámuri y tepehuana.",
+        lon: -106.35, lat: 26.95
+      },
+      {
+        id: 8, cve: "008", nombre: "Batopilas", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "Siglo XIX",
+        titulo: "Primer pueblo electrificado después de la capital del país (siglo XIX)",
+        descripcion: "Gracias a la bonanza de sus minas de plata impulsada por Alexander Shepherd, contó con planta hidroeléctrica propia antes que la mayoría de las ciudades mexicanas.",
+        geo: "Pueblo Mágico en el fondo de una profunda barranca subtropical, célebre por su plata nativa y arquitectura porfiriana.",
+        lon: -107.74, lat: 27.03
+      },
+      {
+        id: 9, cve: "009", nombre: "Bocoyna", region: "Sierra Tarahumara",
+        epoca: "Siglo XX y XXI", anio: "Siglo XX",
+        titulo: "Llegada del Ferrocarril Chihuahua al Pacífico (siglo XX)",
+        descripcion: "Creel y Bocoyna se consolidaron como el corazón ferroviario, turístico y maderero de la Sierra Tarahumara al tenderse las vías que cruzarían la sierra hacia Sinaloa.",
+        geo: "Corazón de la Alta Tarahumara, hogar del Lago de Arareko, el Valle de los Monjes y Creel Pueblo Mágico.",
+        lon: -107.59, lat: 27.84
+      },
+      {
+        id: 10, cve: "010", nombre: "Buenaventura", region: "Noroeste y Paquimé",
+        epoca: "Prehispánico y Colonial", anio: "Siglo XVIII",
+        titulo: "Establecimiento del presidio militar (siglo XVIII)",
+        descripcion: "Funcionó como bastión defensivo de la línea de presidios del norte frente a las incursiones apaches y comanches en el valle del río Santa María.",
+        geo: "Fértil cuenca del río Santa María con fuerte tradición agropecuaria en el noroeste estatal.",
+        lon: -107.46, lat: 29.84
+      },
+      {
+        id: 11, cve: "011", nombre: "Camargo", region: "Región Centro-Sur",
+        epoca: "Prehispánico y Colonial", anio: "1797",
+        titulo: "Fundación de Santa Rosalía de Camargo (1797)",
+        descripcion: "Establecida en la confluencia de los ríos Conchos y Florido; en 1866 sirvió de paso y respaldo republicano para Benito Juárez en su defensa de la soberanía nacional.",
+        geo: "Conocida como la 'Perla del Conchos', cuna de grandes artistas chihuahuenses como David Alfaro Siqueiros.",
+        lon: -105.17, lat: 27.68
+      },
+      {
+        id: 12, cve: "012", nombre: "Carichí", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1675",
+        titulo: "Fundación jesuita por el padre Tomás de Guadalajara (1675)",
+        descripcion: "Se erigió la misión de Jesús Carichí, cuya monumental iglesia basilical de adobe se convirtió en eje religioso y cultural de la Alta Tarahumara.",
+        geo: "Meseta serrana de cañones y bosques donde florece la cultura rarámuri y sus festividades tradicionales.",
+        lon: -107.05, lat: 27.91
+      },
+      {
+        id: 13, cve: "013", nombre: "Casas Grandes", region: "Noroeste y Paquimé",
+        epoca: "Prehispánico y Colonial", anio: "Siglos XIII–XIV",
+        titulo: "Auge de Paquimé (siglos XIII–XIV)",
+        descripcion: "Se desarrolló la metrópoli prehispánica más importante del norte de México, centro comercial y arquitectónico de tierra declarado Patrimonio de la Humanidad por la UNESCO.",
+        geo: "Pueblo Mágico cuna de la cerámica de Mata Ortiz y de la milenaria cultura de Paquimé.",
+        lon: -107.95, lat: 30.37
+      },
+      {
+        id: 14, cve: "014", nombre: "Chihuahua", region: "Llanuras Centrales",
+        epoca: "Siglo XIX y Reforma", anio: "1811",
+        titulo: "Fusilamiento de Miguel Hidalgo (1811)",
+        descripcion: "Tras ser capturados en Acatita de Baján, los principales caudillos de la Independencia fueron juzgados y ejecutados en la entonces Villa de San Felipe el Real.",
+        geo: "Capital del Estado Grande, fundada en 1709 entre los ríos Chuvíscar y Sacramento.",
+        lon: -106.07, lat: 28.63
+      },
+      {
+        id: 15, cve: "015", nombre: "Chínipas", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1588–1601",
+        titulo: "Entrada de los primeros conquistadores al oeste serrano (1588-1601)",
+        descripcion: "Fue la puerta de entrada de las expediciones españolas y misiones jesuitas hacia las barrancas occidentales del estado.",
+        geo: "Tierra cálida de barrancas profundas en los límites con Sonora y Sinaloa.",
+        lon: -108.53, lat: 27.39
+      },
+      {
+        id: 16, cve: "016", nombre: "Coronado", region: "Sur Minero y Parral",
+        epoca: "Siglo XIX y Reforma", anio: "1860",
+        titulo: "Segregación como municipio en plena Guerra de Reforma (1860)",
+        descripcion: "Fue erigido como municipalidad llevando el nombre del general liberal chihuahuense José Esteban Coronado, muerto en combate ese mismo año.",
+        geo: "Extensas llanuras semiáridas del sureste chihuahuense colindantes con el estado de Durango.",
+        lon: -105.15, lat: 26.74
+      },
+      {
+        id: 17, cve: "017", nombre: "Coyame del Sotol", region: "Desierto y Frontera",
+        epoca: "Revolución Mexicana", anio: "14 nov 1910",
+        titulo: "Levantamiento de Cuchillo Parado (14 de noviembre de 1910)",
+        descripcion: "Toribio Ortega se levantó en armas seis días antes de la fecha convocada por Francisco I. Madero, considerándose el primer brote armado de la Revolución Mexicana.",
+        geo: "Tierra desértica de grutas subterráneas y destilación artesanal del auténtico sotol chihuahuense.",
+        lon: -105.09, lat: 29.46
+      },
+      {
+        id: 18, cve: "018", nombre: "Cuauhtémoc", region: "Llanuras Centrales",
+        epoca: "Siglo XX y XXI", anio: "1922",
+        titulo: "Llegada de los primeros colonos menonitas (1922)",
+        descripcion: "Tras acuerdos con el presidente Álvaro Obregón, miles de menonitas provenientes de Canadá se establecieron en los llanos de San Antonio de los Arenales.",
+        geo: "Capital mundial de la manzana y crisol donde conviven mestizos, rarámuris y menonitas.",
+        lon: -106.86, lat: 28.41
+      },
+      {
+        id: 19, cve: "019", nombre: "Cusihuiriachi", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1687",
+        titulo: "Bonanza minera de Santa Rosa de Cusihuiriachi (1687)",
+        descripcion: "El hallazgo de plata atrajo a miles de pobladores y convirtió temporalmente a este real minero en una de las poblaciones más ricas de la Nueva Vizcaya.",
+        geo: "Antiguo real de minas enclavado entre cañadas boscosas al pie de la Sierra Madre.",
+        lon: -106.83, lat: 28.24
+      },
+      {
+        id: 20, cve: "020", nombre: "Delicias", region: "Región Centro-Sur",
+        epoca: "Siglo XX y XXI", anio: "1933",
+        titulo: "Fundación planificada del Distrito de Riego 05 (1933)",
+        descripcion: "Nació con trazo urbano moderno alrededor de la presa La Boquilla y los canales del río Conchos, transformando el desierto en potencia agrícola.",
+        geo: "Ciudad joven de trazado radial y diagonales, motor lechero, nogalero y hortícola del estado.",
+        lon: -105.47, lat: 28.19
+      },
+      {
+        id: 21, cve: "021", nombre: "Dr. Belisario Domínguez", region: "Llanuras Centrales",
+        epoca: "Prehispánico y Colonial", anio: "1675",
+        titulo: "Establecimiento de la misión de San Lorenzo (1675)",
+        descripcion: "Fundada por misioneros jesuitas en el valle del río San Pedro; en 1935 adoptó el nombre del senador chiapaneco asesinado por el régimen huertista.",
+        geo: "Comunidad rural en el valle del río San Pedro con arquitectura tradicional de adobe.",
+        lon: -106.48, lat: 28.15
+      },
+      {
+        id: 22, cve: "022", nombre: "El Tule", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "Siglo XVIII",
+        titulo: "Origen como hacienda y comunidad agrícola (siglo XVIII)",
+        descripcion: "Desarrollado en torno a la antigua Hacienda de San Antonio del Tule, punto estratégico de enlace ganadero entre el Valle del Rosario y Parral.",
+        geo: "Pequeño y apacible municipio agrícola ubicado en la cuenca alta del río Conchos.",
+        lon: -106.26, lat: 27.05
+      },
+      {
+        id: 23, cve: "023", nombre: "Galeana", region: "Noroeste y Paquimé",
+        epoca: "Siglo XIX y Reforma", anio: "Siglo XIX",
+        titulo: "Combate de San Joaquín / Valle de San Buenaventura (siglo XIX)",
+        descripcion: "Zona estratégica de defensa contra incursiones apaches y paso clave de las fuerzas revolucionarias en el noroeste chihuahuense.",
+        geo: "Valle agrícola en la ribera del río Santa María, puente entre Buenaventura y Nuevo Casas Grandes.",
+        lon: -107.61, lat: 30.11
+      },
+      {
+        id: 24, cve: "024", nombre: "Gómez Farías", region: "Noroeste y Paquimé",
+        epoca: "Siglo XX y XXI", anio: "1939",
+        titulo: "Lucha agraria contra el latifundio de Babícora (1939)",
+        descripcion: "El líder campesino Socorro Rivera encabezó el movimiento para fraccionar las tierras de la familia Hearst, logrando el reparto agrario en la región.",
+        geo: "Hogar de la Laguna de Babícora, humedal vital para miles de aves migratorias en el altiplano.",
+        lon: -107.74, lat: 29.36
+      },
+      {
+        id: 25, cve: "025", nombre: "Gran Morelos", region: "Llanuras Centrales",
+        epoca: "Revolución Mexicana", anio: "1911",
+        titulo: "Toma de San Nicolás de Carretas durante la Revolución (1911)",
+        descripcion: "Escenario de escaramuzas maderistas en la ruta entre la capital y el distrito Guerrero antes de la decisiva toma de Ciudad Juárez.",
+        geo: "Valles agrícolas y lomeríos que conectan el centro del estado con la región manzanera.",
+        lon: -106.51, lat: 28.25
+      },
+      {
+        id: 26, cve: "026", nombre: "Guachochi", region: "Sierra Tarahumara",
+        epoca: "Siglo XX y XXI", anio: "1962",
+        titulo: "Creación como centro rector de la Sierra Tarahumara (1962)",
+        descripcion: "Se erigió como municipio independiente (segregado de Batopilas) y sede del Instituto Nacional Indigenista para impulsar el desarrollo de la región serrana.",
+        geo: "Conocida como la 'Capital de la Sierra Tarahumara', puerta de la majestuosa Barranca de la Sinforosa.",
+        lon: -107.07, lat: 26.82
+      },
+      {
+        id: 27, cve: "027", nombre: "Guadalupe", region: "Desierto y Frontera",
+        epoca: "Siglo XIX y Reforma", anio: "1849",
+        titulo: "Repoblación tras el Tratado de Guadalupe Hidalgo (1849)",
+        descripcion: "Fundado en el Valle de Juárez por familias mexicanas que cruzaron el río Bravo para permanecer en territorio nacional tras perderse Nuevo México y Texas.",
+        geo: "Municipio fronterizo del Valle de Juárez dedicado históricamente al cultivo del algodón y nogal.",
+        lon: -106.10, lat: 31.39
+      },
+      {
+        id: 28, cve: "028", nombre: "Guadalupe y Calvo", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "1844",
+        titulo: "Instalación de una Casa de Moneda propia (1844)",
+        descripcion: "Debido a la enorme producción de oro y plata de sus minas descubiertas en 1835, el gobierno federal autorizó acuñar moneda directamente en el mineral.",
+        geo: "El municipio más austral de Chihuahua, hogar del Cerro Mohinora, cumbre máxima del estado.",
+        lon: -106.96, lat: 26.09
+      },
+      {
+        id: 29, cve: "029", nombre: "Guazapares", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1690",
+        titulo: "Rebelión tarahumara de 1690",
+        descripcion: "La misión de Santa Teresa de Guazapares fue uno de los focos principales de la gran sublevación indígena encabezada por líderes rarámuris contra el dominio colonial.",
+        geo: "Territorio de impresionantes cañones y cascadas en la vertiente occidental de la Sierra Madre.",
+        lon: -108.21, lat: 27.45
+      },
+      {
+        id: 30, cve: "030", nombre: "Guerrero", region: "Sierra Tarahumara",
+        epoca: "Revolución Mexicana", anio: "Nov 1910",
+        titulo: "Inicio de la Revolución Mexicana en el oeste (noviembre de 1910)",
+        descripcion: "Pascual Orozco y Abraham González organizaron aquí las primeras fuerzas maderistas que derrotaron al ejército federal en Pedernales y Cerro Prieto.",
+        geo: "Cuna de la Revolución Mexicana en la cuenca del río Papigochi, tierra de huertos manzaneros.",
+        lon: -107.49, lat: 28.55
+      },
+      {
+        id: 31, cve: "031", nombre: "Hidalgo del Parral", region: "Sur Minero y Parral",
+        epoca: "Revolución Mexicana", anio: "20 jul 1923",
+        titulo: "Asesinato del general Francisco Villa (20 de julio de 1923)",
+        descripcion: "El legendario líder de la División del Norte fue emboscado y acribillado mientras conducía su automóvil por las calles de Parral.",
+        geo: "Pueblo Mágico llamado 'La Capital del Mundo', joya arquitectónica minera del sur chihuahuense.",
+        lon: -105.66, lat: 26.93
+      },
+      {
+        id: 32, cve: "032", nombre: "Huejotitán", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "1639",
+        titulo: "Fundación de la misión de San Jerónimo de Huejotitán (1639)",
+        descripcion: "Una de las misiones jesuitas más antiguas de Chihuahua, clave para la pacificación y colonización de la región sur.",
+        geo: "Población histórica de raíces coloniales enclavada entre lomeríos ganaderos al oeste de Parral.",
+        lon: -106.18, lat: 27.06
+      },
+      {
+        id: 33, cve: "033", nombre: "Ignacio Zaragoza", region: "Noroeste y Paquimé",
+        epoca: "Siglo XX y XXI", anio: "1941",
+        titulo: "Creación como municipio agrario posrevolucionario (1941)",
+        descripcion: "Surgido del fraccionamiento de grandes haciendas ganaderas del noroeste para dotar de ejidos productivos a campesinos de la región.",
+        geo: "Altiplano boscoso y agrícola en la transición entre los llanos de Babícora y la sierra de Madera.",
+        lon: -107.76, lat: 29.64
+      },
+      {
+        id: 34, cve: "034", nombre: "Janos", region: "Noroeste y Paquimé",
+        epoca: "Prehispánico y Colonial", anio: "1686",
+        titulo: "Establecimiento del Presidio de Santiago de Janos (1686)",
+        descripcion: "Sirvió durante más de un siglo como la principal fortaleza militar española en la frontera norte y centro de negociación de paz con grupos apaches.",
+        geo: "Hogar de la Reserva de la Biosfera de Janos, santuario del bisonte americano y perrito de la pradera.",
+        lon: -108.19, lat: 30.89
+      },
+      {
+        id: 35, cve: "035", nombre: "Jiménez", region: "Sur Minero y Parral",
+        epoca: "Revolución Mexicana", anio: "1912",
+        titulo: "Batalla de Rellano (1912)",
+        descripcion: "Victoriano Huerta derrotó a las tropas rebeldes de Pascual Orozco en la estación ferroviaria de Rellano, en una de las batallas más sangrientas de la Revolución.",
+        geo: "Puerta sur del estado y entrada a la enigmática Zona del Silencio en el Bolsón de Mapimí.",
+        lon: -104.92, lat: 27.13
+      },
+      {
+        id: 36, cve: "036", nombre: "Juárez", region: "Desierto y Frontera",
+        epoca: "Revolución Mexicana", anio: "Mayo 1911",
+        titulo: "Toma de Ciudad Juárez (mayo de 1911)",
+        descripcion: "La victoria de Francisco Villa y Pascual Orozco obligó a Porfirio Díaz a firmar los Tratados de Ciudad Juárez y renunciar a la presidencia de México.",
+        geo: "La frontera más emblemática de México, tierra de los Médanos de Samalayuca y motor industrial global.",
+        lon: -106.48, lat: 31.69
+      },
+      {
+        id: 37, cve: "037", nombre: "Julimes", region: "Región Centro-Sur",
+        epoca: "Prehispánico y Colonial", anio: "1691",
+        titulo: "Fundación de la misión franciscana de San Antonio de Padua (1691)",
+        descripcion: "Punto de partida para la evangelización de los indios conchos y paso histórico del Camino Real de Tierra Adentro.",
+        geo: "Famoso por sus aguas termales sulfurosas y especies endémicas del desierto como el cachorrito de Julimes.",
+        lon: -105.43, lat: 28.42
+      },
+      {
+        id: 38, cve: "038", nombre: "La Cruz", region: "Región Centro-Sur",
+        epoca: "Prehispánico y Colonial", anio: "1797",
+        titulo: "Fundación de la misión de Nuestra Señora del Refugio (1797)",
+        descripcion: "Establecida a orillas del río Conchos para congregar a familias indígenas y mestizas en el corredor agrícola centro-sur.",
+        geo: "Municipio ribereño del río Conchos entre Camargo y Saucillo, dedicado a la agricultura de riego.",
+        lon: -105.19, lat: 27.86
+      },
+      {
+        id: 39, cve: "039", nombre: "López", region: "Sur Minero y Parral",
+        epoca: "Revolución Mexicana", anio: "1916–1917",
+        titulo: "Escaramuza de Villa López durante la retirada villista (1916-1917)",
+        descripcion: "Paso estratégico ferroviario y agrícola disputado intensamente entre las fuerzas guerrilleras de Francisco Villa y las tropas carrancistas.",
+        geo: "Valle agrícola en el extremo sur del estado irrigado por el río Florido.",
+        lon: -105.04, lat: 27.00
+      },
+      {
+        id: 40, cve: "040", nombre: "Madera", region: "Sierra Tarahumara",
+        epoca: "Siglo XX y XXI", anio: "23 sep 1965",
+        titulo: "Asalto al Cuartel de Madera (23 de septiembre de 1965)",
+        descripcion: "Un grupo guerrillero encabezado por Arturo Gámiz atacó el cuartel militar, hecho considerado el detonante de la guerrilla moderna en México.",
+        geo: "Inmensos bosques de pino-encino, zonas arqueológicas en cuevas como Cuarenta Casas y el Huápoca.",
+        lon: -108.14, lat: 29.19
+      },
+      {
+        id: 41, cve: "041", nombre: "Maguarichi", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "Siglo XIX–XX",
+        titulo: "Bonanza minera de plata en la barranca (siglo XIX–XX)",
+        descripcion: "Su aislamiento geográfico en la sierra no impidió que sus vetas argentíferas impulsaran su erección como municipio independiente en 1936.",
+        geo: "Comunidad serrana rodeada de precipicios y fumarolas geotérmicas como los géiseres de Piedras de Lumbre.",
+        lon: -107.99, lat: 27.86
+      },
+      {
+        id: 42, cve: "042", nombre: "Manuel Benavides", region: "Desierto y Frontera",
+        epoca: "Siglo XIX y Reforma", anio: "Siglo XIX",
+        titulo: "Cruces fronterizos y defensa de San Carlos (siglo XIX)",
+        descripcion: "El antiguo presidio de San Carlos (hoy Manuel Benavides) resguardó la frontera del río Bravo frente a incursiones comanches y filibusteros.",
+        geo: "Sede del Área de Protección de Flora y Fauna Cañón de Santa Elena, joya ecológica del desierto.",
+        lon: -103.90, lat: 29.11
+      },
+      {
+        id: 43, cve: "043", nombre: "Matachí", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1677",
+        titulo: "Fundación de la misión de San Rafael de Matachí (1677)",
+        descripcion: "Establecida en la ribera del río Papigochi, fue centro de resistencia tarahumara durante las rebeliones de finales del siglo XVII.",
+        geo: "Corredor agrícola y ganadero sobre la cuenca del río Papigochi.",
+        lon: -107.75, lat: 28.84
+      },
+      {
+        id: 44, cve: "044", nombre: "Matamoros", region: "Sur Minero y Parral",
+        epoca: "Siglo XIX y Reforma", anio: "Siglo XIX",
+        titulo: "Batalla de Cuevitas / Valle de San Isidro (siglo XIX)",
+        descripcion: "Punto clave en el camino entre Parral y Durango durante las guerras de Reforma y la Intervención Francesa.",
+        geo: "Municipio del sur minero y ganadero colindante con Hidalgo del Parral y Durango.",
+        lon: -105.58, lat: 26.76
+      },
+      {
+        id: 45, cve: "045", nombre: "Meoqui", region: "Región Centro-Sur",
+        epoca: "Siglo XIX y Reforma", anio: "1866",
+        titulo: "Decreto de Benito Juárez elevando San Pablo a Villa de Meoqui (1866)",
+        descripcion: "Durante su tránsito por Chihuahua, el presidente Juárez honró así al general Pedro Meoqui, caído combatiendo a los imperialistas en Parral.",
+        geo: "Cruce histórico del río San Pedro con el Camino Real; famoso por sus vados, nogales y gastronomía.",
+        lon: -105.48, lat: 28.27
+      },
+      {
+        id: 46, cve: "046", nombre: "Morelos", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "1869",
+        titulo: "Fiebre minera en las barrancas del suroeste (siglo XIX)",
+        descripcion: "El descubrimiento de oro y plata en la zona de Agua Caliente y Morelos motivó su segregación como municipio en 1869.",
+        geo: "Barrancas profundas de clima cálido en el suroeste del estado, colindante con Sinaloa.",
+        lon: -107.67, lat: 26.67
+      },
+      {
+        id: 47, cve: "047", nombre: "Moris", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1690",
+        titulo: "Fundación de la misión del Espíritu Santo de Moris (1690)",
+        descripcion: "Establecida en los límites con Sonora, sirvió de enlace vital entre las misiones de la Tarahumara y la Pimería.",
+        geo: "Valles encajonados entre montañas y ríos en el extremo occidental de Chihuahua.",
+        lon: -108.52, lat: 28.15
+      },
+      {
+        id: 48, cve: "048", nombre: "Namiquipa", region: "Noroeste y Paquimé",
+        epoca: "Revolución Mexicana", anio: "1916",
+        titulo: "Expedición Punitiva y combate con tropas estadounidenses (1916)",
+        descripcion: "La población local resistió con valentía el paso de las fuerzas del general John J. Pershing que perseguían a Francisco Villa tras el ataque a Columbus.",
+        geo: "Tierra de ex presidios militares, extensos valles agrícolas y fuerte identidad norteña.",
+        lon: -107.41, lat: 29.25
+      },
+      {
+        id: 49, cve: "049", nombre: "Nonoava", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1676",
+        titulo: "Establecimiento de la misión de Nuestra Señora de Monserrate (1676)",
+        descripcion: "Fundada por los jesuitas en el corazón de la Baja Tarahumara; funcionó como cabecera misional de toda la cuenca.",
+        geo: "Cañones rojizos y ríos cristalinos en las estribaciones orientales de la Sierra Tarahumara.",
+        lon: -106.74, lat: 27.46
+      },
+      {
+        id: 50, cve: "050", nombre: "Nuevo Casas Grandes", region: "Noroeste y Paquimé",
+        epoca: "Siglo XIX y Reforma", anio: "1897",
+        titulo: "Llegada del Ferrocarril Río Grande, Sierra Madre y Pacífico (1897)",
+        descripcion: "La estación ferroviaria dio nacimiento a una nueva ciudad pujante que superó en crecimiento comercial a la antigua cabecera de Casas Grandes.",
+        geo: "Capital económica y comercial del noroeste chihuahuense, vecina inmediata de Paquimé.",
+        lon: -107.91, lat: 30.42
+      },
+      {
+        id: 51, cve: "051", nombre: "Ocampo", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "1821",
+        titulo: "Auge minero de Jesús María y Cascada de Basaseachi (1821)",
+        descripcion: "El descubrimiento de ricas minas de plata en Jesús María convirtió a Ocampo en uno de los centros mineros más prósperos del siglo XIX.",
+        geo: "Sede del Parque Nacional Cascada de Basaseachi, uno de los saltos de agua permanente más altos de México.",
+        lon: -108.37, lat: 28.19
+      },
+      {
+        id: 52, cve: "052", nombre: "Ojinaga", region: "Desierto y Frontera",
+        epoca: "Revolución Mexicana", anio: "Ene 1914",
+        titulo: "Batalla de Ojinaga (enero de 1914)",
+        descripcion: "Francisco Villa derrotó al ejército federal huertista y los obligó a cruzar el río Bravo hacia Presidio, Texas, consolidando el control villista sobre todo Chihuahua.",
+        geo: "Confluencia del río Conchos y el río Bravo, puerta al Cañón del Pegüis.",
+        lon: -104.42, lat: 29.56
+      },
+      {
+        id: 53, cve: "053", nombre: "Praxedis G. Guerrero", region: "Desierto y Frontera",
+        epoca: "Revolución Mexicana", anio: "Dic 1910",
+        titulo: "Muerte del revolucionario magonista Práxedis G. Guerrero (1910)",
+        descripcion: "El ideólogo y escritor del Partido Liberal Mexicano cayó en combate al tomar el poblado de Janos/San Ignacio en diciembre de 1910.",
+        geo: "Comunidad fronteriza en el Valle de Juárez a orillas del río Bravo.",
+        lon: -106.01, lat: 31.37
+      },
+      {
+        id: 54, cve: "054", nombre: "Riva Palacio", region: "Llanuras Centrales",
+        epoca: "Prehispánico y Colonial", anio: "1696",
+        titulo: "Establecimiento de la misión de San Andrés (1696)",
+        descripcion: "Fundada por misioneros jesuitas; siglos después, sus fértiles llanos recibieron importantes colonias menonitas que transformaron su economía.",
+        geo: "Llanuras de pastizales y agricultura mecanizada al noroeste de la capital del estado.",
+        lon: -106.65, lat: 28.80
+      },
+      {
+        id: 55, cve: "055", nombre: "Rosales", region: "Región Centro-Sur",
+        epoca: "Siglo XIX y Reforma", anio: "16 mar 1848",
+        titulo: "Batalla de Santa Cruz de Rosales (16 de marzo de 1848)",
+        descripcion: "Última batalla de la Intervención Estadounidense en México, librada heroicamente cuando ya se había firmado el Tratado de Guadalupe Hidalgo.",
+        geo: "Sede de la Presa Francisco I. Madero ('Las Vírgenes') y antiguas haciendas agrícolas.",
+        lon: -105.55, lat: 28.18
+      },
+      {
+        id: 56, cve: "056", nombre: "Rosario", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "Siglo XVIII",
+        titulo: "Establecimiento de la misión de Santa Cruz del Padre Herrera (siglo XVIII)",
+        descripcion: "Asentamiento agrícola y ganadero en el valle alto del río Conchos, elevado formalmente a municipio en 1844.",
+        geo: "Valles ganaderos entre Satevó y Balleza en la transición hacia la sierra sur.",
+        lon: -106.29, lat: 27.31
+      },
+      {
+        id: 57, cve: "057", nombre: "San Francisco de Borja", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1645",
+        titulo: "Fundación jesuita de Tehuacachi (1645)",
+        descripcion: "Establecida por el padre Cornelio Beudin, fue escenario de martirios misioneros durante las rebeliones tarahumaras de mediados del siglo XVII.",
+        geo: "Pueblo de origen misional entre cañadas y arroyos al sur de Cuauhtémoc.",
+        lon: -106.68, lat: 27.90
+      },
+      {
+        id: 58, cve: "058", nombre: "San Francisco de Conchos", region: "Región Centro-Sur",
+        epoca: "Revolución Mexicana", anio: "1910–1916",
+        titulo: "Construcción de la Presa La Boquilla (1910-1916)",
+        descripcion: "Obra monumental de ingeniería hidroeléctrica que creó el Lago Toronto y permitió irrigar toda la región centro-sur del estado.",
+        geo: "Destino turístico de lagos, ojos de agua como Los Filtros y antiguas misiones franciscanas.",
+        lon: -105.33, lat: 27.58
+      },
+      {
+        id: 59, cve: "059", nombre: "San Francisco del Oro", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "1658",
+        titulo: "Descubrimiento de la veta de plata por Francisco Molina (1658)",
+        descripcion: "Dio origen a uno de los distritos mineros más longevos y productivos del sur de Chihuahua, con siglos de extracción de oro, plata y zinc.",
+        geo: "Población minera enclavada en las montañas vecinas a Santa Bárbara y Parral.",
+        lon: -105.84, lat: 26.86
+      },
+      {
+        id: 60, cve: "060", nombre: "Santa Bárbara", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "1567",
+        titulo: "Fundación de la población española más antigua de Chihuahua (1567)",
+        descripcion: "Rodrigo del Río de Loza la fundó tras hallar plata, convirtiéndola en la cuna histórica y puerta de colonización de toda la Nueva Vizcaya.",
+        geo: "La ciudad más antigua del estado de Chihuahua, orgullo minero del sur.",
+        lon: -105.82, lat: 26.80
+      },
+      {
+        id: 61, cve: "061", nombre: "Santa Isabel", region: "Llanuras Centrales",
+        epoca: "Revolución Mexicana", anio: "10 ene 1916",
+        titulo: "Matanza de Santa Isabel (10 de enero de 1916)",
+        descripcion: "Fuerzas villistas detuvieron un tren en el tramo ferroviario del municipio y ejecutaron a ingenieros mineros estadounidenses, detonando graves tensiones diplomáticas con EE. UU.",
+        geo: "Famoso por sus nieves artesanales, balnearios del río Santa Isabel y cercanía con la capital.",
+        lon: -106.37, lat: 28.34
+      },
+      {
+        id: 62, cve: "062", nombre: "Satevó", region: "Llanuras Centrales",
+        epoca: "Prehispánico y Colonial", anio: "1640",
+        titulo: "Fundación de la misión de San Francisco Javier de Satevó (1640)",
+        descripcion: "Punto de enlace clave del Camino Real entre Parral y la futura ciudad de Chihuahua en el valle del río San Pedro.",
+        geo: "Pueblo misional rodeado de cerros y nogaleras al sur de la capital chihuahuense.",
+        lon: -106.10, lat: 27.95
+      },
+      {
+        id: 63, cve: "063", nombre: "Saucillo", region: "Región Centro-Sur",
+        epoca: "Siglo XX y XXI", anio: "2000",
+        titulo: "Desarrollo de la mina de Naica y descubrimiento de la Cueva de los Cristales (2000)",
+        descripcion: "Sus minas históricas de plomo y plata revelaron a 300 metros de profundidad una caverna extraordinaria con los cristales de selenita más grandes del planeta.",
+        geo: "Corazón agrícola del río Conchos y hogar de una de las maravillas geológicas del mundo.",
+        lon: -105.29, lat: 28.03
+      },
+      {
+        id: 64, cve: "064", nombre: "Temósachic", region: "Sierra Tarahumara",
+        epoca: "Siglo XIX y Reforma", anio: "1891–1892",
+        titulo: "Rebelión y sitio de Tomochi (1891-1892)",
+        descripcion: "El pueblo de Tomochi (entonces parte de Temósachic) resistió heroicamente al ejército porfirista en un levantamiento precursor de la Revolución Mexicana.",
+        geo: "Valles serranos irrigados por el río Papigochi en el acceso norte a la Sierra Tarahumara.",
+        lon: -107.83, lat: 28.95
+      },
+      {
+        id: 65, cve: "065", nombre: "Urique", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1690",
+        titulo: "Descubrimiento de las minas de plata en el fondo de la barranca (1690)",
+        descripcion: "Los españoles descendieron más de 1,800 metros hasta el río Urique para explotar sus yacimientos auríferos y argentíferos.",
+        geo: "Sede de la Barranca de Urique —más profunda que el Gran Cañón— y del célebre Ultramaratón Caballo Blanco.",
+        lon: -107.91, lat: 27.21
+      },
+      {
+        id: 66, cve: "066", nombre: "Uruachi", region: "Sierra Tarahumara",
+        epoca: "Prehispánico y Colonial", anio: "1736",
+        titulo: "Fundación del real minero de Santa Rosa de Uruachi (1736)",
+        descripcion: "Surgido tras el hallazgo de vetas de plata por Bernardo Millán en lo profundo de la Sierra Madre Occidental.",
+        geo: "Antiguo real minero enclavado en las abruptas barrancas del oeste serrano.",
+        lon: -108.22, lat: 27.87
+      },
+      {
+        id: 67, cve: "067", nombre: "Valle de Zaragoza", region: "Sur Minero y Parral",
+        epoca: "Prehispánico y Colonial", anio: "1649",
+        titulo: "Establecimiento de la misión de Nuestra Señora del Pilar de Conchos (1649)",
+        descripcion: "Puesto fronterizo colonial sobre el río Conchos que protegió el tránsito entre Parral y el norte del estado.",
+        geo: "Valle agrícola y ganadero en el curso medio del río Conchos entre Parral y Satevó.",
+        lon: -105.81, lat: 27.45
+      }
+    ];
+
+    // Estado global de la aplicación
+    const state = {
+      selectedId: 14, // Inicia en Chihuahua capital
+      exploredIds: new Set([14]),
+      searchQuery: "",
+      regionFilter: "ALL",
+      eraFilter: "ALL",
+      showLabels: true,
+      features: [],
+      projection: null,
+      pathGenerator: null,
+      zoomBehavior: null,
+      svg: null,
+      gMap: null
+    };
+
+    // Normalizar textos para comparación flexible (sin acentos y minúsculas)
+    function normalizeText(str) {
+      return (str || "")
+        .toString()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
+    }
+
+    // Emparejar un feature GeoJSON con nuestros 67 municipios
+    function matchMunicipioFromFeature(props) {
+      // Buscar por clave municipal INEGI si existe
+      const rawCveMun = props.CVE_MUN || props.cve_mun || props.mun_code || props.CLAVE || "";
+      if (rawCveMun) {
+        const cleanCve = String(rawCveMun).slice(-3).padStart(3, "0");
+        const byCve = MUNICIPIOS_CHIHUAHUA.find(m => m.cve === cleanCve);
+        if (byCve) return byCve;
+      }
+
+      // Buscar por nombre del municipio
+      const rawName = props.NOMGEO || props.NOM_MUN || props.name || props.NOMBRE || props.municipio || "";
+      const norm = normalizeText(rawName);
+      if (!norm) return null;
+
+      let exact = MUNICIPIOS_CHIHUAHUA.find(m => normalizeText(m.nombre) === norm);
+      if (exact) return exact;
+
+      // Alias comunes en cartografía oficial
+      const aliases = {
+        "batopilas de manuel gomez morin": "Batopilas",
+        "doctor belisario dominguez": "Dr. Belisario Domínguez",
+        "dr belisario dominguez": "Dr. Belisario Domínguez",
+        "temosachi": "Temósachic",
+        "temosachic": "Temósachic",
+        "praxedis g guerrero": "Praxedis G. Guerrero",
+        "san francisco de borja": "San Francisco de Borja",
+        "coyame": "Coyame del Sotol"
+      };
+      if (aliases[norm]) {
+        return MUNICIPIOS_CHIHUAHUA.find(m => m.nombre === aliases[norm]) || null;
+      }
+
+      return MUNICIPIOS_CHIHUAHUA.find(m => norm.includes(normalizeText(m.nombre)) || normalizeText(m.nombre).includes(norm)) || null;
+    }
+
+    /**
+     * GENERADOR DE POLÍGONOS VORONOI / DELAUNAY DE RESPALDO
+     * Si el CDN externo de límites municipales tarda o no está disponible,
+     * construye un mapa territorial exacto de Chihuahua usando el contorno real
+     * del estado y las 67 coordenadas geográficas oficiales de cada municipio.
+     */
+    function buildFallbackGeoJSON() {
+      // Contorno real aproximado del Estado de Chihuahua (lon, lat) en sentido antihorario
+      const chihuahuaBoundary = [
+        [-108.70, 31.33], [-108.21, 31.33], [-108.21, 31.78], [-106.53, 31.78],
+        [-106.00, 31.38], [-105.38, 30.85], [-104.68, 30.15], [-104.35, 29.55],
+        [-103.75, 29.02], [-103.85, 28.45], [-103.85, 27.60], [-104.25, 26.75],
+        [-105.05, 26.62], [-105.60, 26.55], [-106.35, 25.85], [-107.05, 25.62],
+        [-107.45, 26.05], [-107.85, 26.45], [-108.25, 26.95], [-108.55, 27.35],
+        [-108.65, 28.05], [-108.55, 28.65], [-108.70, 29.35], [-108.70, 30.35],
+        [-108.70, 31.33]
+      ];
+
+      // Proyectar contorno y puntos para crear teselación Voronoi limpia
+      const tempProj = d3.geoMercator().fitExtent([[20, 20], [780, 780]], {
+        type: "Polygon",
+        coordinates: [chihuahuaBoundary]
+      });
+
+      const projectedPoints = MUNICIPIOS_CHIHUAHUA.map(m => tempProj([m.lon, m.lat]));
+      const delaunay = d3.Delaunay.from(projectedPoints);
+      const voronoi = delaunay.voronoi([0, 0, 800, 800]);
+
+      // Intersección poligonal (Sutherland-Hodgman) entre cada celda Voronoi y el contorno del estado
+      const statePoly2D = chihuahuaBoundary.map(pt => tempProj(pt));
+
+      function clipPolygon(subjectPolygon, clipPolygon) {
+        let outputList = subjectPolygon;
+        for (let i = 0; i < clipPolygon.length - 1; i++) {
+          const cp1 = clipPolygon[i];
+          const cp2 = clipPolygon[i + 1];
+          const inputList = outputList;
+          outputList = [];
+          if (!inputList || inputList.length === 0) break;
+          let s = inputList[inputList.length - 1];
+          for (let j = 0; j < inputList.length; j++) {
+            const e = inputList[j];
+            const eInside = (cp2[0] - cp1[0]) * (e[1] - cp1[1]) - (cp2[1] - cp1[1]) * (e[0] - cp1[0]) <= 0;
+            const sInside = (cp2[0] - cp1[0]) * (s[1] - cp1[1]) - (cp2[1] - cp1[1]) * (s[0] - cp1[0]) <= 0;
+            if (eInside) {
+              if (!sInside) {
+                outputList.push(computeIntersection(cp1, cp2, s, e));
+              }
+              outputList.push(e);
+            } else if (sInside) {
+              outputList.push(computeIntersection(cp1, cp2, s, e));
+            }
+            s = e;
+          }
+        }
+        return outputList;
+      }
+
+      function computeIntersection(cp1, cp2, s, e) {
+        const dc = [cp1[0] - cp2[0], cp1[1] - cp2[1]];
+        const dp = [s[0] - e[0], s[1] - e[1]];
+        const n1 = cp1[0] * cp2[1] - cp1[1] * cp2[0];
+        const n2 = s[0] * e[1] - s[1] * e[0];
+        const n3 = 1.0 / (dc[0] * dp[1] - dc[1] * dp[0]);
+        return [(n1 * dp[0] - n2 * dc[0]) * n3, (n1 * dp[1] - n2 * dc[1]) * n3];
+      }
+
+      const features = MUNICIPIOS_CHIHUAHUA.map((m, idx) => {
+        const cell = voronoi.cellPolygon(idx);
+        let clipped = cell ? clipPolygon(cell.slice(0, -1), statePoly2D) : [];
+        if (!clipped || clipped.length < 3) {
+          const [cx, cy] = projectedPoints[idx];
+          clipped = [[cx - 8, cy - 8], [cx + 8, cy - 8], [cx + 8, cy + 8], [cx - 8, cy + 8]];
+        }
+        const geoCoords = clipped.map(pt => tempProj.invert(pt));
+        geoCoords.push(geoCoords[0]);
+        return {
+          type: "Feature",
+          properties: { CVE_MUN: m.cve, NOMGEO: m.nombre },
+          muniData: m,
+          geometry: {
+            type: "Polygon",
+            coordinates: [geoCoords]
+          }
+        };
+      });
+
+      return { type: "FeatureCollection", features };
+    }
+
+    /**
+     * CARGA DE CARTOGRAFÍA OFICIAL CON MÚLTIPLES FUENTES Y RESPALDO GARANTIZADO
+     */
+    async function loadChihuahuaGeoData() {
+      const candidateUrls = [
+        "https://raw.githubusercontent.com/angelnmara/geojson/master/mexicoHigh.json",
+        "https://raw.githubusercontent.com/PhantomInsights/mexico-geojson/main/2022/08_chihuahua/municipios.json",
+        "https://raw.githubusercontent.com/strotgen/mexico-geojson/master/states/Chihuahua.json"
+      ];
+
+      for (const url of candidateUrls) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 4500);
+          const resp = await fetch(url, { signal: controller.signal });
+          clearTimeout(timeoutId);
+          if (!resp.ok) continue;
+
+          const data = await resp.json();
+          let geojson = data;
+
+          // Convertir si es TopoJSON
+          if (data.type === "Topology" && data.objects) {
+            const firstKey = Object.keys(data.objects)[0];
+            geojson = topojson.feature(data, data.objects[firstKey]);
+          }
+
+          if (geojson && Array.isArray(geojson.features)) {
+            // Filtrar por entidad 08 (Chihuahua) si viene todo el país
+            let chihFeatures = geojson.features.filter(f => {
+              const p = f.properties || {};
+              const ent = String(p.CVE_ENT || p.cve_ent || p.state_code || p.ESTADO || "").padStart(2, "0");
+              const stateName = normalizeText(p.NOM_ENT || p.state_name || "");
+              return ent === "08" || stateName === "chihuahua" || geojson.features.length <= 75;
+            });
+
+            if (chihFeatures.length >= 60) {
+              chihFeatures.forEach(f => {
+                f.muniData = matchMunicipioFromFeature(f.properties || {});
+              });
+              const validMatched = chihFeatures.filter(f => f.muniData !== null);
+              if (validMatched.length >= 60) {
+                return { type: "FeatureCollection", features: chihFeatures };
+              }
+            }
+          }
+        } catch (err) {
+          // Continuar con el siguiente origen o usar respaldo
+        }
+      }
+
+      return buildFallbackGeoJSON();
+    }
+
+    /**
+     * RENDERIZADO DEL MAPA INTERACTIVO CON D3.JS
+     */
+    async function initMap() {
+      const wrapper = document.getElementById("map-wrapper");
+      const width = wrapper.clientWidth || 600;
+      const height = wrapper.clientHeight || 580;
+
+      const geoData = await loadChihuahuaGeoData();
+      state.features = geoData.features;
+
+      const svg = d3.select("#chihuahua-svg")
+        .attr("viewBox", `0 0 ${width} ${height}`)
+        .attr("preserveAspectRatio", "xMidYMid meet");
+
+      svg.selectAll("*").remove();
+
+      const gMap = svg.append("g").attr("class", "map-layer");
+      state.svg = svg;
+      state.gMap = gMap;
+
+      const projection = d3.geoMercator().fitExtent([[28, 28], [width - 28, height - 28]], geoData);
+      const pathGenerator = d3.geoPath().projection(projection);
+      state.projection = projection;
+      state.pathGenerator = pathGenerator;
+
+      // Configurar Zoom y Paneo fluido
+      const zoom = d3.zoom()
+        .scaleExtent([0.9, 10])
+        .on("zoom", (event) => {
+          gMap.attr("transform", event.transform);
+          const k = event.transform.k;
+          // Ajustar tamaño de fuente de etiquetas dinámicamente según zoom
+          gMap.selectAll(".muni-label")
+            .style("font-size", `${Math.max(4.5, Math.min(11, 8.5 / Math.pow(k, 0.55)))}px`)
+            .style("stroke-width", `${Math.max(0.8, 2.2 / k)}px`);
+        });
+
+      svg.call(zoom);
+      state.zoomBehavior = zoom;
+
+      const tooltip = document.getElementById("map-tooltip");
+      const ttName = document.getElementById("tooltip-name");
+      const ttRegion = document.getElementById("tooltip-region");
+      const ttYear = document.getElementById("tooltip-year");
+
+      // Dibujar polígonos de los 67 municipios
+      gMap.selectAll("path.muni-path")
+        .data(state.features)
+        .enter()
+        .append("path")
+        .attr("class", "muni-path")
+        .attr("d", pathGenerator)
+        .attr("fill", d => getMunicipioFill(d.muniData))
+        .attr("stroke", "#5C4E3C")
+        .attr("stroke-width", 0.75)
+        .attr("stroke-linejoin", "round")
+        .on("mouseenter", function (event, d) {
+          if (!d.muniData) return;
+          ttName.textContent = `#${d.muniData.id} • ${d.muniData.nombre}`;
+          ttRegion.textContent = d.muniData.region;
+          ttYear.textContent = d.muniData.titulo;
+          tooltip.classList.remove("hidden");
+        })
+        .on("mousemove", function (event) {
+          const pad = 14;
+          let left = event.clientX + pad;
+          let top = event.clientY + pad;
+          if (left + 250 > window.innerWidth) left = event.clientX - 255;
+          if (top + 90 > window.innerHeight) top = event.clientY - 95;
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
+        })
+        .on("mouseleave", function () {
+          tooltip.classList.add("hidden");
+        })
+        .on("click", function (event, d) {
+          event.stopPropagation();
+          if (d.muniData) {
+            selectMunicipio(d.muniData.id, true);
+          }
+        });
+
+      // Dibujar etiquetas con nombres de los municipios en el centroide visual
+      gMap.selectAll("text.muni-label")
+        .data(state.features.filter(f => f.muniData))
+        .enter()
+        .append("text")
+        .attr("class", "muni-label")
+        .attr("x", d => {
+          const centroid = pathGenerator.centroid(d);
+          return isNaN(centroid[0]) ? 0 : centroid[0];
+        })
+        .attr("y", d => {
+          const centroid = pathGenerator.centroid(d);
+          return isNaN(centroid[1]) ? 0 : centroid[1];
+        })
+        .style("font-size", "8.5px")
+        .text(d => d.muniData.nombre);
+
+      // Ocultar loader suavemente
+      const loader = document.getElementById("map-loader");
+      loader.classList.add("opacity-0", "pointer-events-none");
+      setTimeout(() => loader.remove(), 350);
+
+      // Aplicar estado inicial
+      updateMapVisuals(false);
+    }
+
+    function getMunicipioFill(muniData) {
+      if (!muniData) return "#DFD2BC";
+      if (muniData.id === state.selectedId) return "#B84A27";
+      if (state.exploredIds.has(muniData.id)) return "#CFE0D5";
+      return "#DFD2BC";
+    }
+
+    /**
+     * ACTUALIZA COLORES, FILTROS Y ZOOM HACIA EL MUNICIPIO SELECCIONADO
+     */
+    function updateMapVisuals(shouldZoom = false) {
+      if (!state.gMap) return;
+
+      const filteredIds = new Set(getFilteredMunicipios().map(m => m.id));
+
+      state.gMap.selectAll("path.muni-path")
+        .classed("muni-selected", d => d.muniData && d.muniData.id === state.selectedId)
+        .classed("muni-explored", d => d.muniData && d.muniData.id !== state.selectedId && state.exploredIds.has(d.muniData.id))
+        .classed("muni-dimmed", d => d.muniData && !filteredIds.has(d.muniData.id))
+        .attr("fill", d => getMunicipioFill(d.muniData));
+
+      state.gMap.selectAll("text.muni-label")
+        .style("display", state.showLabels ? "block" : "none")
+        .classed("muni-label-selected", d => d.muniData && d.muniData.id === state.selectedId)
+        .classed("muni-dimmed", d => d.muniData && !filteredIds.has(d.muniData.id));
+
+      // Zoom suave hacia el municipio seleccionado
+      if (shouldZoom && state.svg && state.zoomBehavior && state.pathGenerator) {
+        const targetFeature = state.features.find(f => f.muniData && f.muniData.id === state.selectedId);
+        if (targetFeature) {
+          const wrapper = document.getElementById("map-wrapper");
+          const width = wrapper.clientWidth || 600;
+          const height = wrapper.clientHeight || 580;
+          const bounds = state.pathGenerator.bounds(targetFeature);
+          const dx = bounds[1][0] - bounds[0][0];
+          const dy = bounds[1][1] - bounds[0][1];
+          const x = (bounds[0][0] + bounds[1][0]) / 2;
+          const y = (bounds[0][1] + bounds[1][1]) / 2;
+          const scale = Math.max(1.5, Math.min(4.2, 0.45 / Math.max(dx / width, dy / height)));
+          const translate = [width / 2 - scale * x, height / 2 - scale * y];
+
+          state.svg.transition()
+            .duration(650)
+            .ease(d3.easeCubicInOut)
+            .call(state.zoomBehavior.transform, d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale));
+        }
+      }
+    }
+
+    /**
+     * FILTRADO POR BÚSQUEDA, REGIÓN Y ÉPOCA
+     */
+    function getFilteredMunicipios() {
+      const q = normalizeText(state.searchQuery);
+      return MUNICIPIOS_CHIHUAHUA.filter(m => {
+        const matchesRegion = state.regionFilter === "ALL" || m.region === state.regionFilter;
+        const matchesEra = state.eraFilter === "ALL" || m.epoca === state.eraFilter;
+        if (!matchesRegion || !matchesEra) return false;
+        if (!q) return true;
+
+        return (
+          normalizeText(m.nombre).includes(q) ||
+          normalizeText(m.titulo).includes(q) ||
+          normalizeText(m.descripcion).includes(q) ||
+          normalizeText(m.anio).includes(q) ||
+          normalizeText(m.region).includes(q)
+        );
+      });
+    }
+
+    /**
+     * RENDERIZAR LISTA LATERAL DE MUNICIPIOS
+     */
+    function renderMunicipalityList() {
+      const container = document.getElementById("municipality-list");
+      const badge = document.getElementById("filtered-badge");
+      const list = getFilteredMunicipios();
+
+      badge.textContent = list.length;
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="p-6 text-center text-sm text-chih-carbon/65">
+            No se encontraron municipios con esos criterios de búsqueda.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(m => {
+        const isSelected = m.id === state.selectedId;
+        const isExplored = state.exploredIds.has(m.id);
+        return `
+          <button 
+            type="button"
+            data-id="${m.id}"
+            class="muni-list-item w-full text-left px-3 py-2.5 rounded-xl transition flex items-center justify-between gap-2 cursor-pointer ${
+              isSelected 
+                ? "bg-chih-terracota text-white shadow-sm" 
+                : "hover:bg-chih-pergamino/80 text-chih-carbon"
+            }"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded ${
+                  isSelected ? "bg-white/20 text-white" : "bg-chih-pergamino text-chih-pino"
+                }">${String(m.id).padStart(2, "0")}</span>
+                <span class="font-semibold text-sm truncate">${m.nombre}</span>
+              </div>
+              <p class="text-[11px] truncate mt-0.5 ${isSelected ? "text-chih-crema/90" : "text-chih-carbon/65"}">
+                ${m.titulo}
+              </p>
+            </div>
+            ${isExplored && !isSelected ? `<span class="w-2 h-2 rounded-full bg-chih-sotol shrink-0" title="Explorado"></span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      // Eventos de clic en lista
+      container.querySelectorAll(".muni-list-item").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const id = Number(btn.getAttribute("data-id"));
+          selectMunicipio(id, true);
+        });
+      });
+
+      // Desplazar suavemente el elemento seleccionado dentro de la lista
+      const activeBtn = container.querySelector(`[data-id="${state.selectedId}"]`);
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+
+    /**
+     * ACTUALIZAR TARJETA DE CRÓNICA HISTÓRICA
+     */
+    function renderChronicleCard(muni) {
+      document.getElementById("card-number").textContent = `Municipio #${muni.id} de 67`;
+      document.getElementById("card-region").textContent = muni.region;
+      document.getElementById("card-muni-name").textContent = muni.nombre;
+      document.getElementById("card-era").textContent = `${muni.epoca} • ${muni.anio}`;
+      document.getElementById("card-event-title").textContent = muni.titulo;
+      document.getElementById("card-event-desc").textContent = muni.descripcion;
+      document.getElementById("card-geo-note").textContent = muni.geo;
+
+      // Reiniciar animación suave
+      const body = document.getElementById("chronicle-body");
+      body.classList.remove("animate-chronicle");
+      void body.offsetWidth;
+      body.classList.add("animate-chronicle");
+    }
+
+    /**
+     * ACTUALIZAR CONTADOR DE EXPLORACIÓN
+     */
+    function updateProgressCounter() {
+      const count = state.exploredIds.size;
+      const pct = Math.round((count / 67) * 100);
+      document.getElementById("explored-count").textContent = count;
+      document.getElementById("explored-bar").style.width = `${pct}%`;
+    }
+
+    /**
+     * SELECCIONAR UN MUNICIPIO POR ID
+     */
+    function selectMunicipio(id, shouldZoom = true) {
+      const muni = MUNICIPIOS_CHIHUAHUA.find(m => m.id === id);
+      if (!muni) return;
+
+      state.selectedId = muni.id;
+      state.exploredIds.add(muni.id);
+
+      renderChronicleCard(muni);
+      renderMunicipalityList();
+      updateProgressCounter();
+      updateMapVisuals(shouldZoom);
+    }
+
+    /**
+     * INICIALIZACIÓN DE EVENTOS DE INTERFAZ
+     */
+    document.addEventListener("DOMContentLoaded", () => {
+      // Render inicial de tarjeta y lista
+      const initialMuni = MUNICIPIOS_CHIHUAHUA.find(m => m.id === state.selectedId);
+      renderChronicleCard(initialMuni);
+      renderMunicipalityList();
+      updateProgressCounter();
+
+      // Cargar e inicializar mapa
+      initMap();
+
+      // Buscador instantáneo
+      const searchInput = document.getElementById("search-input");
+      const clearSearchBtn = document.getElementById("clear-search");
+
+      searchInput.addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        clearSearchBtn.classList.toggle("hidden", !state.searchQuery);
+        renderMunicipalityList();
+        updateMapVisuals(false);
+      });
+
+      clearSearchBtn.addEventListener("click", () => {
+        searchInput.value = "";
+        state.searchQuery = "";
+        clearSearchBtn.classList.add("hidden");
+        renderMunicipalityList();
+        updateMapVisuals(false);
+      });
+
+      // Filtros de región y época
+      document.getElementById("region-filter").addEventListener("change", (e) => {
+        state.regionFilter = e.target.value;
+        renderMunicipalityList();
+        updateMapVisuals(false);
+      });
+
+      document.getElementById("era-filter").addEventListener("change", (e) => {
+        state.eraFilter = e.target.value;
+        renderMunicipalityList();
+        updateMapVisuals(false);
+      });
+
+      // Toggle etiquetas de municipios
+      document.getElementById("toggle-labels").addEventListener("change", (e) => {
+        state.showLabels = e.target.checked;
+        updateMapVisuals(false);
+      });
+
+      // Controles de Zoom
+      document.getElementById("zoom-in").addEventListener("click", () => {
+        if (state.svg && state.zoomBehavior) {
+          state.svg.transition().duration(300).call(state.zoomBehavior.scaleBy, 1.45);
+        }
+      });
+
+      document.getElementById("zoom-out").addEventListener("click", () => {
+        if (state.svg && state.zoomBehavior) {
+          state.svg.transition().duration(300).call(state.zoomBehavior.scaleBy, 0.68);
+        }
+      });
+
+      document.getElementById("zoom-reset").addEventListener("click", () => {
+        if (state.svg && state.zoomBehavior) {
+          state.svg.transition().duration(500).call(state.zoomBehavior.transform, d3.zoomIdentity);
+        }
+      });
+
+      // Botón Descubrir al Azar (prioriza municipios aún no explorados)
+      document.getElementById("random-btn").addEventListener("click", () => {
+        const unexplored = MUNICIPIOS_CHIHUAHUA.filter(m => !state.exploredIds.has(m.id));
+        const pool = unexplored.length > 0 ? unexplored : MUNICIPIOS_CHIHUAHUA.filter(m => m.id !== state.selectedId);
+        const randomMuni = pool[Math.floor(Math.random() * pool.length)];
+        if (randomMuni) {
+          selectMunicipio(randomMuni.id, true);
+        }
+      });
+
+      // Navegación Anterior / Siguiente
+      document.getElementById("prev-muni").addEventListener("click", () => {
+        const prevId = state.selectedId > 1 ? state.selectedId - 1 : 67;
+        selectMunicipio(prevId, true);
+      });
+
+      document.getElementById("next-muni").addEventListener("click", () => {
+        const nextId = state.selectedId < 67 ? state.selectedId + 1 : 1;
+        selectMunicipio(nextId, true);
+      });
+
+      // Atajos de teclado (Flechas Izquierda / Derecha)
+      document.addEventListener("keydown", (e) => {
+        if (document.activeElement === searchInput) return;
+        if (e.key === "ArrowLeft") {
+          const prevId = state.selectedId > 1 ? state.selectedId - 1 : 67;
+          selectMunicipio(prevId, true);
+        } else if (e.key === "ArrowRight") {
+          const nextId = state.selectedId < 67 ? state.selectedId + 1 : 1;
+          selectMunicipio(nextId, true);
+        }
+      });
+
+      // Adaptar vista al redimensionar pantalla
+      let resizeTimer;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          const wrapper = document.getElementById("map-wrapper");
+          if (state.svg && state.features.length > 0 && wrapper) {
+            const w = wrapper.clientWidth || 600;
+            const h = wrapper.clientHeight || 580;
+            state.svg.attr("viewBox", `0 0 ${w} ${h}`);
+          }
+        }, 200);
+      });
+    });
+  </script>
+</body>
+</html>
